@@ -1,0 +1,5 @@
+<resources><style name="Theme.YPlugs" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:windowLightStatusBar">true</item>
+    <item name="android:windowActionModeOverlay">true</item>
+    <item name="android:windowBackground">#F4F6FA</item>
+</style></resources>

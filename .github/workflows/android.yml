@@ -1,0 +1,37 @@
+name: YPlugs Android
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.4.1'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-37' 'build-tools;36.0.0'
+      - name: Prepare pinned YCommon Maven SDK
+        run: |
+          set -euo pipefail
+          commit=$(python3 -c 'import json; print(json.load(open("ycommon.lock.json"))["commit"])')
+          git clone https://github.com/yagay/YCommon.git "$RUNNER_TEMP/YCommon"
+          git -C "$RUNNER_TEMP/YCommon" checkout --detach "$commit"
+          test "$(git -C "$RUNNER_TEMP/YCommon" rev-parse HEAD)" = "$commit"
+          python3 -c 'import json,sys; assert json.load(open("ycommon.lock.json"))["version"]==json.load(open(sys.argv[1]))["version"]' "$RUNNER_TEMP/YCommon/common-version.json"
+          gradle -p "$RUNNER_TEMP/YCommon/common-build" publishSdk
+      - name: Build and test manager
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug -PycommonRepository="$RUNNER_TEMP/YCommon/common-build/build/sdk-repository"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YPlugs-arm64-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

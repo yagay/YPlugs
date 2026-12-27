@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission android:name="com.yagay.yplugs.permission.BIND_PLUGIN" android:protectionLevel="signature"/>
+    <uses-permission android:name="com.yagay.yplugs.permission.BIND_PLUGIN"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES"/>
+    <queries><intent><action android:name="com.yagay.yplugs.plugin.BIND"/></intent></queries>
+    <application android:name=".ManagerApp" android:label="@string/app_name" android:icon="@drawable/ic_manager"
+        android:allowBackup="false" android:supportsRtl="true" android:theme="@style/Theme.YPlugs">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
+        <provider android:name=".ExtensionInstallProvider" android:authorities="${applicationId}.extension_install"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/install_paths"/>
+        </provider>
+    </application>
+</manifest>

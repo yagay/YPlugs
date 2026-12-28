@@ -26,4 +26,5 @@
     <string name="not_granted">未授權</string>
     <string name="language">語言</string>
     <string name="system_language">跟隨系統</string>
+    <string name="rollback_plugin">還原上一版本外掛</string>
 </resources>

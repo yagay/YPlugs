@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
         var plugins by remember { mutableStateOf(emptyList<YHostedPluginStore.State>()) }
         var selected by remember { mutableStateOf<String?>(null) }
         var remove by remember { mutableStateOf<String?>(null) }
+        var rollback by remember { mutableStateOf<String?>(null) }
         var busy by remember { mutableStateOf(false) }
         var message by remember { mutableStateOf<String?>(null) }
         var connected by remember { mutableStateOf(false) }
@@ -93,13 +94,19 @@ class MainActivity : ComponentActivity() {
             try { startActivity(host.services.settings(capability)) }
             catch (e: Exception) { message = e.javaClass.simpleName }
         }
-        LaunchedEffect(Unit) { task { } }
+        LaunchedEffect(Unit) { task { host.plugins.restoreEnabled() } }
         BackHandler(selected != null) { selected = null }
         remove?.let { id ->
             YConfirmationDialog(stringResource(R.string.remove_plugin), id, {
                 remove = null
                 task { host.plugins.uninstall(id) }
             }, { remove = null })
+        }
+        rollback?.let { id ->
+            YConfirmationDialog(stringResource(R.string.rollback_plugin), id, {
+                rollback = null
+                task { host.plugins.rollback(id) }
+            }, { rollback = null })
         }
         if (selected != null) {
             val id = selected!!
@@ -133,6 +140,7 @@ class MainActivity : ComponentActivity() {
                         task { if (enable) host.plugins.start(d.id()) else host.plugins.stop(d.id()) }
                     }, d.version() + " · " + item.status(), !busy && item.status() != "restart_required")
                     YSettingAction(stringResource(R.string.open_plugin), { selected = d.id() }, enabled = item.enabled() && !busy)
+                    if (host.plugins.canRollback(d.id())) YSettingAction(stringResource(R.string.rollback_plugin), { rollback = d.id() }, enabled = !busy)
                     YSettingAction(stringResource(R.string.remove_plugin), { remove = d.id() }, enabled = !busy)
                 }
             }

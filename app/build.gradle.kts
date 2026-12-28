@@ -1,8 +1,9 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("com.yagay.ycommon.android") version "1.0.0-rc.4"
+    id("com.yagay.ycommon.android") version "1.0.0-rc.5"
 }
+val sdkVersion = (groovy.json.JsonSlurper().parse(rootProject.file("ycommon.lock.json")) as Map<*, *>)["version"] as String
 android {
     namespace = "com.yagay.yplugs"
     compileSdk = 37
@@ -10,11 +11,12 @@ android {
         applicationId = "com.yagay.yplugs"
         minSdk = 31
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.1.1"
+        buildConfigField("String", "YCOMMON_SDK_VERSION", "\"$sdkVersion\"")
         ndk { abiFilters += "arm64-v8a" }
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

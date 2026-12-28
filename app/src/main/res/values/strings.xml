@@ -26,4 +26,5 @@
     <string name="not_granted">Not authorized</string>
     <string name="language">Language</string>
     <string name="system_language">Follow system</string>
+    <string name="rollback_plugin">Restore previous plugin version</string>
 </resources>

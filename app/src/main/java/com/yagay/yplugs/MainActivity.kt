@@ -80,6 +80,13 @@ class MainActivity : ComponentActivity() {
                 } finally { busy = false }
             }
         }
+        val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            host.services.documents().completeTree(uri)
+        }
+        DisposableEffect(host,treePicker) {
+            val binding=host.services.documents().bindTreeLauncher { treePicker.launch(null) }
+            onDispose { binding.close() }
+        }
         val install = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) task { host.plugins.install(uri) }
         }

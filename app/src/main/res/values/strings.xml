@@ -10,8 +10,8 @@
     <string name="page_error">Plugin page could not be opened</string>
     <string name="connected">Framework connected</string>
     <string name="disconnected">Framework not connected</string>
-    <string name="synced">Observation rules published</string>
-    <string name="not_synced">Observation rules not confirmed</string>
+    <string name="synced">Plugin hook configuration published</string>
+    <string name="not_synced">Plugin hook configuration not confirmed</string>
     <string name="scope_request">Request plugin scopes</string>
     <string name="scope_note">Requires LSPosed authorization; restart target process for new rules.</string>
     <string name="diagnostics">Diagnostics</string>

@@ -11,7 +11,7 @@
     <string name="connected">框架已連線</string>
     <string name="disconnected">框架未連線</string>
     <string name="synced">觀察規則已發布</string>
-    <string name="not_synced">觀察規則尚未確認</string>
+    <string name="not_synced">插件 Hook 設定尚未確認</string>
     <string name="scope_request">請求外掛作用範圍</string>
     <string name="scope_note">需要 LSPosed 授權；新增規則需重新啟動目標程序。</string>
     <string name="diagnostics">診斷</string>

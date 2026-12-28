@@ -9,15 +9,41 @@ import com.yagay.common.sdk.YCommonAndroid
 import com.yagay.common.sdk.plugin.hosted.YHostedPluginStore
 import com.yagay.common.hook.modern.YHostedHookService
 import com.yagay.common.sdk.plugin.hosted.YHostedTargetContext
+import java.util.concurrent.Callable
+import java.util.concurrent.atomic.AtomicBoolean
 
 class ManagerApp : Application() {
     private val startup = YTaskScope("yplugs-startup", 1, 2)
+    private val refreshPending = AtomicBoolean(false)
+    private val refreshScheduled = AtomicBoolean(false)
     lateinit var services: YHostedServices
         private set
     lateinit var plugins: YHostedPluginStore
         private set
     lateinit var hookService: YHostedHookService
         private set
+
+    private fun schedulePublish(common: YCommon) {
+        refreshPending.set(true)
+        if (!refreshScheduled.compareAndSet(false, true)) return
+        runCatching {
+            startup.submit(Callable {
+                try {
+                    while (refreshPending.getAndSet(false)) {
+                        if (!hookService.publish()) common.log(5, "hosted.target.publish_failed", null)
+                    }
+                } finally {
+                    refreshScheduled.set(false)
+                    if (refreshPending.get()) schedulePublish(common)
+                }
+                null
+            })
+        }.onFailure {
+            refreshScheduled.set(false)
+            common.log(5, "hosted.target.refresh_unavailable", null)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         val common = YCommonAndroid.init(this, YCommon.Options("yplugs")
@@ -26,15 +52,16 @@ class ManagerApp : Application() {
         plugins = YHostedPluginStore(this, common, BuildConfig.YCOMMON_SDK_VERSION)
         hookService = YHostedHookService({ plugins.hookRules() }, { plugins.targetPayloads() })
         services.events().subscribe(YHostedTargetContext.REFRESH_TOPIC) {
-            runCatching {
-                startup.submit {
-                    if (!hookService.publish()) common.log(5, "hosted.target.publish_failed", null)
-                    null
-                }
-            }.onFailure { common.log(5, "hosted.target.refresh_unavailable", null) }
+            schedulePublish(common)
         }
         runCatching { hookService.register() }
             .onFailure { common.log(5, "hosted.service_unavailable", null) }
-        startup.submit { plugins.restoreEnabled(); hookService.publish(); null }
+        startup.submit(Callable {
+            val cleaned = plugins.cleanupOrphans()
+            if (cleaned > 0) common.log(4, "hosted.orphans_cleaned $cleaned", null)
+            plugins.restoreEnabled()
+            schedulePublish(common)
+            null
+        })
     }
 }

@@ -77,6 +77,9 @@ class MainActivity : ComponentActivity() {
                 catch (e: Exception) {
                     message = e.javaClass.simpleName + ": " + (e.message ?: "")
                     YCommonAndroid.get().log(5, "hosted.ui.operation_failed", null)
+                } catch (e: LinkageError) {
+                    message = e.javaClass.simpleName + ": " + (e.message ?: "")
+                    YCommonAndroid.get().log(6, "hosted.ui.linkage_failed", null)
                 } finally { busy = false }
             }
         }
@@ -103,7 +106,29 @@ class MainActivity : ComponentActivity() {
             try { startActivity(host.services.settings(capability)) }
             catch (e: Exception) { message = e.javaClass.simpleName }
         }
-        LaunchedEffect(Unit) { task { host.plugins.restoreEnabled() } }
+        LaunchedEffect(Unit) { task { } }
+        DisposableEffect(host) {
+            var removeListener: (() -> Unit)? = null
+            runCatching {
+                val api = Class.forName("rikka.shizuku.Shizuku", false, classLoader)
+                val listenerType = Class.forName("rikka.shizuku.Shizuku\$OnRequestPermissionResultListener", false, classLoader)
+                val listener = java.lang.reflect.Proxy.newProxyInstance(
+                    classLoader, arrayOf(listenerType)
+                ) { _, method, args ->
+                    if (method.name == "onRequestPermissionResult" && args != null && args.isNotEmpty() && args[0] == 101) {
+                        runOnUiThread { permissions = host.services.permissions() }
+                    }
+                    null
+                }
+                api.getMethod("addRequestPermissionResultListener", listenerType).invoke(null, listener)
+                removeListener = {
+                    runCatching {
+                        api.getMethod("removeRequestPermissionResultListener", listenerType).invoke(null, listener)
+                    }
+                }
+            }
+            onDispose { removeListener?.invoke() }
+        }
         DisposableEffect(lifecycle) {
             val observer = LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) task { }
@@ -148,7 +173,7 @@ class MainActivity : ComponentActivity() {
         val id=selected
         val selectedName=plugins.firstOrNull { it.descriptor().id()==id }?.descriptor()?.name() ?: id
         YDashboardScaffold(title=selectedName ?: if(page=="home") "YPlugs" else destinations.first { it.id==page }.label,
-            destinations=destinations, selected=page, onSelect={page=it}, onBack=if(id!=null) ({selected=null}) else null,
+            destinations=destinations, selected=page, onSelect={selected=null;page=it}, onBack=if(id!=null) ({selected=null}) else null,
             busy=busy,message=message) {
             if(id!=null) {
                 YEmbeddedPage(id) { ctx ->

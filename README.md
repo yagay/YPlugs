@@ -8,3 +8,8 @@ classpath is exported and checked in CI. YCommon owns permission state,
 explicit Root/Shizuku authorization, overlay, notification/accessibility metadata
 bridges, configuration, cache, HTTP, event bus, locale and crash logs. These
 are shared capabilities, not evidence of a completed business-plugin port.
+
+The manager uses the Common dashboard, shared palette/density, icon registry,
+cards, settings, search, native page container and language picker. Four pages
+separate overview, installed plugins, status/permissions/diagnostics and settings.
+The legacy YSuite framework is not a dependency.

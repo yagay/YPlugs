@@ -27,4 +27,26 @@
     <string name="language">语言</string>
     <string name="system_language">跟随系统</string>
     <string name="rollback_plugin">恢复上一版本插件</string>
+    <string name="home">首页</string>
+    <string name="status">状态</string>
+    <string name="settings">设置</string>
+    <string name="overview">运行状态</string>
+    <string name="installed">已安装</string>
+    <string name="enabled">已启用</string>
+    <string name="disabled">已停用</string>
+    <string name="unchecked">尚未检测</string>
+    <string name="manage_plugins">管理插件</string>
+    <string name="search">搜索插件</string>
+    <string name="no_plugins">尚未安装插件</string>
+    <string name="no_results">没有匹配的插件</string>
+    <string name="restart_required">需要重启</string>
+    <string name="plugin_failed">插件启动失败</string>
+    <string name="sync_status">规则同步</string>
+    <string name="appearance">外观</string>
+    <string name="theme">主题</string>
+    <string name="compact">紧凑布局</string>
+    <string name="palette">主题颜色</string>
+    <string name="reset_appearance">恢复默认外观</string>
+    <string-array name="theme_names"><item>跟随系统</item><item>浅色</item><item>深色</item><item>纯黑</item></string-array>
+    <string-array name="palette_names"><item>琥珀金</item><item>系统动态取色</item><item>青松绿</item><item>雾霾蓝</item><item>莫兰迪紫</item><item>珊瑚红</item><item>石墨灰</item><item>自定义</item></string-array>
 </resources>

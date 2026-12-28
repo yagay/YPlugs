@@ -27,4 +27,26 @@
     <string name="language">語言</string>
     <string name="system_language">跟隨系統</string>
     <string name="rollback_plugin">還原上一版本外掛</string>
+    <string name="home">首頁</string>
+    <string name="status">狀態</string>
+    <string name="settings">設定</string>
+    <string name="overview">執行狀態</string>
+    <string name="installed">已安裝</string>
+    <string name="enabled">已啟用</string>
+    <string name="disabled">已停用</string>
+    <string name="unchecked">尚未偵測</string>
+    <string name="manage_plugins">管理外掛</string>
+    <string name="search">搜尋外掛</string>
+    <string name="no_plugins">尚未安裝外掛</string>
+    <string name="no_results">沒有符合的外掛</string>
+    <string name="restart_required">需要重新啟動</string>
+    <string name="plugin_failed">外掛啟動失敗</string>
+    <string name="sync_status">規則同步</string>
+    <string name="appearance">外觀</string>
+    <string name="theme">主題</string>
+    <string name="compact">緊湊配置</string>
+    <string name="palette">主題色彩</string>
+    <string name="reset_appearance">恢復預設外觀</string>
+    <string-array name="theme_names"><item>跟隨系統</item><item>淺色</item><item>深色</item><item>純黑</item></string-array>
+    <string-array name="palette_names"><item>琥珀金</item><item>系統動態取色</item><item>青松綠</item><item>霧霾藍</item><item>莫蘭迪紫</item><item>珊瑚紅</item><item>石墨灰</item><item>自訂</item></string-array>
 </resources>

@@ -32,6 +32,8 @@ jobs:
           python3 -c 'import json,sys; assert json.load(open("ycommon.lock.json"))["version"]==json.load(open(sys.argv[1]))["version"]' "$RUNNER_TEMP/YCommon/common-version.json"
           gradle -p "$RUNNER_TEMP/YCommon/common-build" publishSdk
           gradle -p "$RUNNER_TEMP/YCommon/common-gradle" publishAllPublicationsToSdkLocalRepository
+      - name: Verify Common UI routing
+        run: python3 tools/check-common-ui.py
       - name: Build and test manager
         run: gradle --no-daemon :app:ycommonDoctor :app:ycommonExportHostedClasspath :app:testDebugUnitTest :app:assembleDebug -PycommonRepository="$RUNNER_TEMP/YCommon/common-build/build/sdk-repository"
       - uses: actions/upload-artifact@v4

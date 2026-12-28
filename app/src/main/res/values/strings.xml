@@ -27,4 +27,26 @@
     <string name="language">Language</string>
     <string name="system_language">Follow system</string>
     <string name="rollback_plugin">Restore previous plugin version</string>
+    <string name="home">Home</string>
+    <string name="status">Status</string>
+    <string name="settings">Settings</string>
+    <string name="overview">Overview</string>
+    <string name="installed">Installed</string>
+    <string name="enabled">Enabled</string>
+    <string name="disabled">Disabled</string>
+    <string name="unchecked">Not checked</string>
+    <string name="manage_plugins">Manage plugins</string>
+    <string name="search">Search plugins</string>
+    <string name="no_plugins">No plugins installed</string>
+    <string name="no_results">No matching plugins</string>
+    <string name="restart_required">Restart required</string>
+    <string name="plugin_failed">Plugin failed to start</string>
+    <string name="sync_status">Rule synchronization</string>
+    <string name="appearance">Appearance</string>
+    <string name="theme">Theme</string>
+    <string name="compact">Compact density</string>
+    <string name="palette">Accent colour</string>
+    <string name="reset_appearance">Restore default appearance</string>
+    <string-array name="theme_names"><item>Follow system</item><item>Light</item><item>Dark</item><item>AMOLED</item></string-array>
+    <string-array name="palette_names"><item>Amber</item><item>System dynamic</item><item>Pine green</item><item>Mist blue</item><item>Muted purple</item><item>Coral</item><item>Graphite</item><item>Custom</item></string-array>
 </resources>

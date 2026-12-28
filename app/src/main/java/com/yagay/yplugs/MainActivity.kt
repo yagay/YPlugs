@@ -5,23 +5,18 @@ import android.content.Context
 import android.Manifest
 import android.os.Build
 import com.yagay.common.sdk.locale.YLocaleManager
-import com.yagay.common.sdk.locale.YLocalePolicy
-import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.yagay.common.YHostedViews
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.yagay.common.compose.*
 import com.yagay.common.sdk.YCommonAndroid
 import com.yagay.common.sdk.diagnostic.YDiagnosticArchive
@@ -36,14 +31,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { YCommonTheme { YSafeScreen { Manager() } } }
+        setContent { YCommonAppTheme { Manager() } }
     }
 
     @Composable private fun Manager() {
         val host = application as ManagerApp
         val scope = rememberCoroutineScope()
         var plugins by remember { mutableStateOf(emptyList<YHostedPluginStore.State>()) }
-        var selected by remember { mutableStateOf<String?>(null) }
+        var selected by rememberSaveable { mutableStateOf<String?>(null) }
+        var page by rememberSaveable { mutableStateOf("home") }
+        var query by rememberSaveable { mutableStateOf("") }
+        var rollbackIds by remember { mutableStateOf(emptySet<String>()) }
+        var notificationAccess by remember { mutableStateOf(host.services.notificationListenerAuthorized()) }
         var remove by remember { mutableStateOf<String?>(null) }
         var rollback by remember { mutableStateOf<String?>(null) }
         var busy by remember { mutableStateOf(false) }
@@ -63,11 +62,14 @@ class MainActivity : ComponentActivity() {
                         finally {
                             val current = host.plugins.list()
                             val published = host.hookService.publish()
+                            val rollbackAvailable = current.filter { host.plugins.canRollback(it.descriptor().id()) }.map { it.descriptor().id() }.toSet()
                             withContext(Dispatchers.Main) {
                                 plugins = current
                                 connected = host.hookService.connected()
                                 synced = published
                                 permissions = host.services.permissions()
+                                rollbackIds = rollbackAvailable
+                                notificationAccess = host.services.notificationListenerAuthorized()
                             }
                         }
                     }
@@ -95,7 +97,16 @@ class MainActivity : ComponentActivity() {
             catch (e: Exception) { message = e.javaClass.simpleName }
         }
         LaunchedEffect(Unit) { task { host.plugins.restoreEnabled() } }
-        BackHandler(selected != null) { selected = null }
+        DisposableEffect(lifecycle) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) task { }
+            }
+            lifecycle.addObserver(observer)
+            onDispose { lifecycle.removeObserver(observer) }
+        }
+        BackHandler(selected != null || page != "home") {
+            if (selected != null) selected = null else page = "home"
+        }
         remove?.let { id ->
             YConfirmationDialog(stringResource(R.string.remove_plugin), id, {
                 remove = null
@@ -108,79 +119,118 @@ class MainActivity : ComponentActivity() {
                 task { host.plugins.rollback(id) }
             }, { rollback = null })
         }
-        if (selected != null) {
-            val id = selected!!
-            Column(Modifier.fillMaxSize()) {
-                YSettingAction(stringResource(R.string.back), { selected = null }, id)
-                key(id) {
-                    AndroidView(factory = { ctx ->
-                        try { host.plugins.createPage(id, ctx) }
-                        catch (failure: Throwable) {
-                            if (failure is VirtualMachineError || failure is ThreadDeath) throw failure
-                            YCommonAndroid.get().log(6, "hosted.page_failed " + id, null)
-                            TextView(ctx).apply { text = getString(R.string.page_error) }
+        val destinations = listOf(
+            YDestination("home", stringResource(R.string.home), "home"),
+            YDestination("plugins", stringResource(R.string.plugins), "layers"),
+            YDestination("status", stringResource(R.string.status), "status"),
+            YDestination("settings", stringResource(R.string.settings), "tune")
+        )
+        val rootLabel = stringResource(when(permissions.root()) {
+            "authorized" -> R.string.granted
+            "unknown" -> R.string.unchecked
+            else -> R.string.unavailable
+        })
+        val shizukuLabel = stringResource(when(permissions.shizuku().name) {
+            "AVAILABLE" -> R.string.granted
+            "DENIED" -> R.string.not_granted
+            else -> R.string.unavailable
+        })
+        val frameworkLabel = stringResource(if(connected) R.string.connected else R.string.disconnected)
+        val enabledLabel = stringResource(R.string.enabled)
+        val disabledLabel = stringResource(R.string.disabled)
+        val id=selected
+        val selectedName=plugins.firstOrNull { it.descriptor().id()==id }?.descriptor()?.name() ?: id
+        YDashboardScaffold(title=selectedName ?: if(page=="home") "YPlugs" else destinations.first { it.id==page }.label,
+            destinations=destinations, selected=page, onSelect={page=it}, onBack=if(id!=null) ({selected=null}) else null,
+            busy=busy,message=message) {
+            if(id!=null) {
+                YEmbeddedPage(id) { ctx ->
+                    try { host.plugins.createPage(id,ctx) }
+                    catch(failure:Throwable) {
+                        if(failure is VirtualMachineError||failure is ThreadDeath) throw failure
+                        YCommonAndroid.get().log(6,"hosted.page_failed "+id,null)
+                        YHostedViews(ctx).page().apply { addView(YHostedViews(ctx).summary(getString(R.string.page_error))) }
+                    }
+                }
+            } else YPage {
+                when(page) {
+                    "home" -> {
+                        YSection(stringResource(R.string.overview)) {
+                            YStatusLine("LSPosed API 102",frameworkLabel,connected,"shield")
+                            YStatusLine("Root",rootLabel,when(permissions.root()){ "authorized"->true;"unknown"->null;else->false },"tools")
+                            YStatusLine("Shizuku",shizukuLabel,permissions.shizuku().name=="AVAILABLE","link")
+                            YStatusLine("Common SDK",BuildConfig.YCOMMON_SDK_VERSION,null,"layers")
+                            YStatusLine(stringResource(R.string.installed),plugins.size.toString(),null,"archive")
+                            YStatusLine(stringResource(R.string.enabled),plugins.count { it.enabled() }.toString(),null,"status")
                         }
-                    }, modifier = Modifier.weight(1f).fillMaxWidth())
+                        YSection(stringResource(R.string.plugins)) {
+                            if(plugins.isEmpty()) YEmptyState(stringResource(R.string.no_plugins))
+                            for(item in plugins.filter { it.enabled() }) {
+                                YActionRow(item.descriptor().name(),item.descriptor().version(),"layers",!busy){ selected=item.descriptor().id() }
+                            }
+                            YActionRow(stringResource(R.string.manage_plugins),icon="tune"){page="plugins"}
+                        }
+                    }
+                    "plugins" -> {
+                        YSection(stringResource(R.string.manage_plugins)) {
+                            YActionRow(stringResource(R.string.install_plugin),stringResource(R.string.install_note),"download",!busy) {
+                                install.launch(arrayOf("application/octet-stream","application/zip","*/*"))
+                            }
+                            YActionRow(stringResource(R.string.refresh),icon="refresh",enabled=!busy){task{}}
+                        }
+                        YSearchField(query,{query=it},stringResource(R.string.search))
+                        val visible=plugins.filter { it.descriptor().name().contains(query,true)||it.descriptor().id().contains(query,true) }
+                        if(visible.isEmpty()) YSection("") { YEmptyState(stringResource(if(plugins.isEmpty())R.string.no_plugins else R.string.no_results)) }
+                        for(item in visible) {
+                            val d=item.descriptor()
+                            val state=when(item.status()){
+                                "active"->enabledLabel
+                                "disabled"->disabledLabel
+                                "restart_required"->stringResource(R.string.restart_required)
+                                "startup_interrupted","start_failed"->stringResource(R.string.plugin_failed)
+                                else->item.status()
+                            }
+                            YPluginEntry(d.name(),d.version()+" · "+state,item.enabled(),!busy&&item.status()!="restart_required",{
+                                enable -> task { if(enable)host.plugins.start(d.id()) else host.plugins.stop(d.id()) }
+                            },{selected=d.id()}) {
+                                if(d.id() in rollbackIds) YActionRow(stringResource(R.string.rollback_plugin),icon="restore",enabled=!busy){rollback=d.id()}
+                                YActionRow(stringResource(R.string.remove_plugin),icon="close",enabled=!busy){remove=d.id()}
+                            }
+                        }
+                    }
+                    "status" -> {
+                        YSection("LSPosed API 102") {
+                            YStatusLine(stringResource(R.string.status),frameworkLabel,connected,"shield")
+                            YStatusLine(stringResource(R.string.sync_status),stringResource(if(synced)R.string.synced else R.string.not_synced),synced,"refresh")
+                            YActionRow(stringResource(R.string.scope_request),stringResource(R.string.scope_note),"tune",connected&&!busy) {
+                                task { check(host.hookService.requestScope()) { getString(R.string.unavailable) } }
+                            }
+                        }
+                        YSection(stringResource(R.string.permissions)) {
+                            YActionRow("Root",rootLabel,"tools",!busy){task {host.services.probeRootExplicitly()}}
+                            YActionRow("Shizuku",shizukuLabel,"link",!busy){
+                                if(!host.services.requestShizukuExplicitly(101)) message=getString(R.string.unavailable)
+                                permissions=host.services.permissions()
+                            }
+                            YActionRow(stringResource(R.string.accessibility),stringResource(if(permissions.accessibility())R.string.granted else R.string.not_granted),"hand"){openPermission("accessibility")}
+                            YActionRow(stringResource(R.string.overlay),stringResource(if(permissions.overlay())R.string.granted else R.string.not_granted),"window"){openPermission("overlay")}
+                            YActionRow(stringResource(R.string.notification_listener),stringResource(if(notificationAccess)R.string.granted else R.string.not_granted),"message-circle"){openPermission("notification_listener")}
+                            if(Build.VERSION.SDK_INT>=33)YActionRow(stringResource(R.string.notifications),stringResource(if(permissions.notifications())R.string.granted else R.string.not_granted),"megaphone"){
+                                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                            YActionRow(stringResource(R.string.refresh),icon="refresh",enabled=!busy){task {}}
+                        }
+                        YSection(stringResource(R.string.diagnostics)) {
+                            YActionRow(stringResource(R.string.export),icon="archive",enabled=!busy){export.launch("YPlugs-diagnostic.zip")}
+                        }
+                    }
+                    "settings" -> {
+                        YAppearanceSettings(stringResource(R.string.appearance),stringResource(R.string.theme),
+                            stringResource(R.string.compact),stringResource(R.string.palette),stringResource(R.string.reset_appearance),
+                            resources.getStringArray(R.array.theme_names).toList(),resources.getStringArray(R.array.palette_names).toList())
+                        YHostLanguagePicker(stringResource(R.string.language),locale.effectiveChoice()){choice->locale.setLocalChoice(choice);recreate()}
+                    }
                 }
-            }
-            return
-        }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
-            Text("YPlugs", style = MaterialTheme.typography.headlineLarge)
-            if (busy) YProgress()
-            message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            YSettingsGroup(stringResource(R.string.plugins)) {
-                YSettingAction(stringResource(R.string.install_plugin),
-                    { install.launch(arrayOf("application/octet-stream", "application/zip", "*/*")) },
-                    stringResource(R.string.install_note), !busy)
-                YSettingAction(stringResource(R.string.refresh), { task { } }, enabled = !busy)
-                for (item in plugins) {
-                    val d = item.descriptor()
-                    YSettingSwitch(d.name(), item.enabled(), { enable ->
-                        task { if (enable) host.plugins.start(d.id()) else host.plugins.stop(d.id()) }
-                    }, d.version() + " · " + item.status(), !busy && item.status() != "restart_required")
-                    YSettingAction(stringResource(R.string.open_plugin), { selected = d.id() }, enabled = item.enabled() && !busy)
-                    if (host.plugins.canRollback(d.id())) YSettingAction(stringResource(R.string.rollback_plugin), { rollback = d.id() }, enabled = !busy)
-                    YSettingAction(stringResource(R.string.remove_plugin), { remove = d.id() }, enabled = !busy)
-                }
-            }
-            HorizontalDivider()
-            YSettingsGroup("LSPosed") {
-                Text(if (connected) stringResource(R.string.connected) else stringResource(R.string.disconnected))
-                Text(if (synced) stringResource(R.string.synced) else stringResource(R.string.not_synced))
-                YSettingAction(stringResource(R.string.scope_request), {
-                    task { check(host.hookService.requestScope()) { "No service or requested target" } }
-                }, stringResource(R.string.scope_note), connected && !busy)
-            }
-            HorizontalDivider()
-            YSettingsGroup(stringResource(R.string.permissions)) {
-                YSettingAction("Root", { task { host.services.probeRootExplicitly() } }, permissions.root(), !busy)
-                YSettingAction("Shizuku", {
-                    if (!host.services.requestShizukuExplicitly(101)) message = getString(R.string.unavailable)
-                    permissions = host.services.permissions()
-                }, permissions.shizuku().name, !busy)
-                YSettingAction(stringResource(R.string.accessibility), { openPermission("accessibility") },
-                    stringResource(if (permissions.accessibility()) R.string.granted else R.string.not_granted))
-                YSettingAction(stringResource(R.string.overlay), { openPermission("overlay") },
-                    stringResource(if (permissions.overlay()) R.string.granted else R.string.not_granted))
-                YSettingAction(stringResource(R.string.notification_listener), { openPermission("notification_listener") })
-                if (Build.VERSION.SDK_INT >= 33) YSettingAction(stringResource(R.string.notifications),
-                    { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) },
-                    stringResource(if (permissions.notifications()) R.string.granted else R.string.not_granted))
-                YSettingAction(stringResource(R.string.refresh), { task { } }, enabled = !busy)
-            }
-            HorizontalDivider()
-            YSettingsGroup(stringResource(R.string.language)) {
-                for (choice in listOf(YLocalePolicy.SYSTEM, "zh-Hans", "zh-Hant", "en")) {
-                    val label = if (choice == YLocalePolicy.SYSTEM) stringResource(R.string.system_language)
-                        else YLocalePolicy.displayName(choice, java.util.Locale.forLanguageTag(choice))
-                    YSettingAction(label, { locale.setLocalChoice(choice); recreate() },
-                        if (locale.effectiveChoice() == choice) "✓" else null)
-                }
-            }
-            HorizontalDivider()
-            YSettingsGroup(stringResource(R.string.diagnostics)) {
-                YSettingAction(stringResource(R.string.export), { export.launch("YPlugs-diagnostic.zip") }, enabled = !busy)
             }
         }
     }

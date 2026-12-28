@@ -1,1 +1,19 @@
-<resources><string name="app_name">YPlugs</string></resources>
+<resources>
+    <string name="app_name">YPlugs</string>
+    <string name="plugins">Plugins</string>
+    <string name="install_plugin">Install / update plugin</string>
+    <string name="install_note">Signed .yplugin packages only</string>
+    <string name="refresh">Refresh</string>
+    <string name="open_plugin">Open plugin</string>
+    <string name="remove_plugin">Uninstall plugin</string>
+    <string name="back">Back</string>
+    <string name="page_error">Plugin page could not be opened</string>
+    <string name="connected">Framework connected</string>
+    <string name="disconnected">Framework not connected</string>
+    <string name="synced">Observation rules published</string>
+    <string name="not_synced">Observation rules not confirmed</string>
+    <string name="scope_request">Request plugin scopes</string>
+    <string name="scope_note">Requires LSPosed authorization; restart target process for new rules.</string>
+    <string name="diagnostics">Diagnostics</string>
+    <string name="export">Export diagnostics</string>
+</resources>

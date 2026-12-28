@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">YPlugs</string>
+    <string name="plugins">插件管理</string>
+    <string name="install_plugin">安装 / 更新插件</string>
+    <string name="install_note">仅支持可信签名的 .yplugin 插件包</string>
+    <string name="refresh">刷新</string>
+    <string name="open_plugin">打开插件</string>
+    <string name="remove_plugin">卸载插件</string>
+    <string name="back">返回</string>
+    <string name="page_error">无法打开插件页面</string>
+    <string name="connected">框架已连接</string>
+    <string name="disconnected">框架未连接</string>
+    <string name="synced">观察规则已发布</string>
+    <string name="not_synced">观察规则尚未确认</string>
+    <string name="scope_request">请求插件作用域</string>
+    <string name="scope_note">需要 LSPosed 授权；新增规则需重启目标进程。</string>
+    <string name="diagnostics">诊断</string>
+    <string name="export">导出诊断日志</string>
+</resources>

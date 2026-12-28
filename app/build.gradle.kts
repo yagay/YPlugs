@@ -1,7 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("com.yagay.ycommon.android") version "1.0.0-rc.11"
+    id("com.yagay.ycommon.android") version "1.0.0-rc.12"
 }
 val sdkVersion = (groovy.json.JsonSlurper().parse(rootProject.file("ycommon.lock.json")) as Map<*, *>)["version"] as String
 android {
@@ -11,8 +11,8 @@ android {
         applicationId = "com.yagay.yplugs"
         minSdk = 31
         targetSdk = 37
-        versionCode = 7
-        versionName = "1.5.0"
+        versionCode = 8
+        versionName = "1.6.0"
         buildConfigField("String", "YCOMMON_SDK_VERSION", "\"$sdkVersion\"")
         ndk { abiFilters += "arm64-v8a" }
     }

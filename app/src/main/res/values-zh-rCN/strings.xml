@@ -16,4 +16,14 @@
     <string name="scope_note">需要 LSPosed 授权；新增规则需重启目标进程。</string>
     <string name="diagnostics">诊断</string>
     <string name="export">导出诊断日志</string>
+    <string name="permissions">权限管理</string>
+    <string name="unavailable">服务不可用或授权被拒绝</string>
+    <string name="accessibility">无障碍</string>
+    <string name="overlay">悬浮窗</string>
+    <string name="notification_listener">通知读取权限</string>
+    <string name="notifications">发送通知</string>
+    <string name="granted">已授权</string>
+    <string name="not_granted">未授权</string>
+    <string name="language">语言</string>
+    <string name="system_language">跟随系统</string>
 </resources>

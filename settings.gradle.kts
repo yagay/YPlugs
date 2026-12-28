@@ -1,5 +1,8 @@
 pluginManagement {
-    repositories { google(); mavenCentral(); gradlePluginPortal() }
+    repositories {
+        maven { url = uri(providers.gradleProperty("ycommonRepository").getOrElse("../YCommon/common-build/build/sdk-repository")) }
+        google(); mavenCentral(); gradlePluginPortal()
+    }
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)

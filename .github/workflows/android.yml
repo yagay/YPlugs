@@ -31,10 +31,18 @@ jobs:
           test "$(git -C "$RUNNER_TEMP/YCommon" rev-parse HEAD)" = "$commit"
           python3 -c 'import json,sys; assert json.load(open("ycommon.lock.json"))["version"]==json.load(open(sys.argv[1]))["version"]' "$RUNNER_TEMP/YCommon/common-version.json"
           gradle -p "$RUNNER_TEMP/YCommon/common-build" publishSdk
+          gradle -p "$RUNNER_TEMP/YCommon/common-gradle" publishAllPublicationsToSdkLocalRepository
       - name: Build and test manager
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug -PycommonRepository="$RUNNER_TEMP/YCommon/common-build/build/sdk-repository"
+        run: gradle --no-daemon :app:ycommonDoctor :app:ycommonExportHostedClasspath :app:testDebugUnitTest :app:assembleDebug -PycommonRepository="$RUNNER_TEMP/YCommon/common-build/build/sdk-repository"
       - uses: actions/upload-artifact@v4
         with:
           name: YPlugs-arm64-debug
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YPlugs-hosted-sdk-inventory
+          path: |
+            app/build/ycommon/hosted-classpath/classpath.tsv
+            app/build/ycommon/hosted-classpath/sdk.*
           if-no-files-found: error

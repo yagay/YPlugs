@@ -1,6 +1,11 @@
 package com.yagay.yplugs
 
 import android.os.Bundle
+import android.content.Context
+import android.Manifest
+import android.os.Build
+import com.yagay.common.sdk.locale.YLocaleManager
+import com.yagay.common.sdk.locale.YLocalePolicy
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -25,6 +30,9 @@ import com.yagay.common.sdk.plugin.hosted.YHostedPluginStore
 import kotlinx.coroutines.*
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(YLocaleManager(newBase).wrap(newBase))
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -41,6 +49,8 @@ class MainActivity : ComponentActivity() {
         var message by remember { mutableStateOf<String?>(null) }
         var connected by remember { mutableStateOf(false) }
         var synced by remember { mutableStateOf(false) }
+        var permissions by remember { mutableStateOf(host.services.permissions()) }
+        val locale = remember { YLocaleManager(this) }
         fun task(action: () -> Unit) {
             if (busy) return
             busy = true
@@ -56,6 +66,7 @@ class MainActivity : ComponentActivity() {
                                 plugins = current
                                 connected = host.hookService.connected()
                                 synced = published
+                                permissions = host.services.permissions()
                             }
                         }
                     }
@@ -74,6 +85,13 @@ class MainActivity : ComponentActivity() {
                 val out = contentResolver.openOutputStream(uri) ?: error("Cannot open destination")
                 YDiagnosticArchive.write(out, YCommonAndroid.get(), YPerformance(64), 3000, null, filesDir.toPath())
             }
+        }
+        val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+            permissions = host.services.permissions()
+        }
+        fun openPermission(capability: String) {
+            try { startActivity(host.services.settings(capability)) }
+            catch (e: Exception) { message = e.javaClass.simpleName }
         }
         LaunchedEffect(Unit) { task { } }
         BackHandler(selected != null) { selected = null }
@@ -125,6 +143,32 @@ class MainActivity : ComponentActivity() {
                 YSettingAction(stringResource(R.string.scope_request), {
                     task { check(host.hookService.requestScope()) { "No service or requested target" } }
                 }, stringResource(R.string.scope_note), connected && !busy)
+            }
+            HorizontalDivider()
+            YSettingsGroup(stringResource(R.string.permissions)) {
+                YSettingAction("Root", { task { host.services.probeRootExplicitly() } }, permissions.root(), !busy)
+                YSettingAction("Shizuku", {
+                    if (!host.services.requestShizukuExplicitly(101)) message = getString(R.string.unavailable)
+                    permissions = host.services.permissions()
+                }, permissions.shizuku().name, !busy)
+                YSettingAction(stringResource(R.string.accessibility), { openPermission("accessibility") },
+                    stringResource(if (permissions.accessibility()) R.string.granted else R.string.not_granted))
+                YSettingAction(stringResource(R.string.overlay), { openPermission("overlay") },
+                    stringResource(if (permissions.overlay()) R.string.granted else R.string.not_granted))
+                YSettingAction(stringResource(R.string.notification_listener), { openPermission("notification_listener") })
+                if (Build.VERSION.SDK_INT >= 33) YSettingAction(stringResource(R.string.notifications),
+                    { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                    stringResource(if (permissions.notifications()) R.string.granted else R.string.not_granted))
+                YSettingAction(stringResource(R.string.refresh), { task { } }, enabled = !busy)
+            }
+            HorizontalDivider()
+            YSettingsGroup(stringResource(R.string.language)) {
+                for (choice in listOf(YLocalePolicy.SYSTEM, "zh-Hans", "zh-Hant", "en")) {
+                    val label = if (choice == YLocalePolicy.SYSTEM) stringResource(R.string.system_language)
+                        else YLocalePolicy.displayName(choice, java.util.Locale.forLanguageTag(choice))
+                    YSettingAction(label, { locale.setLocalChoice(choice); recreate() },
+                        if (locale.effectiveChoice() == choice) "✓" else null)
+                }
             }
             HorizontalDivider()
             YSettingsGroup(stringResource(R.string.diagnostics)) {

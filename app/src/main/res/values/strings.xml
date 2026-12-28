@@ -16,4 +16,14 @@
     <string name="scope_note">Requires LSPosed authorization; restart target process for new rules.</string>
     <string name="diagnostics">Diagnostics</string>
     <string name="export">Export diagnostics</string>
+    <string name="permissions">Permissions</string>
+    <string name="unavailable">Service unavailable or permission denied</string>
+    <string name="accessibility">Accessibility</string>
+    <string name="overlay">Overlay</string>
+    <string name="notification_listener">Notification access</string>
+    <string name="notifications">Post notifications</string>
+    <string name="granted">Authorized</string>
+    <string name="not_granted">Not authorized</string>
+    <string name="language">Language</string>
+    <string name="system_language">Follow system</string>
 </resources>

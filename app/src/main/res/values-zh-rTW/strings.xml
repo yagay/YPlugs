@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">YPlugs</string>
+    <string name="plugins">外掛管理</string>
+    <string name="install_plugin">安裝 / 更新外掛</string>
+    <string name="install_note">僅支援可信簽名的 .yplugin 外掛包</string>
+    <string name="refresh">刷新</string>
+    <string name="open_plugin">開啟外掛</string>
+    <string name="remove_plugin">解除安裝外掛</string>
+    <string name="back">返回</string>
+    <string name="page_error">無法開啟外掛頁面</string>
+    <string name="connected">框架已連線</string>
+    <string name="disconnected">框架未連線</string>
+    <string name="synced">觀察規則已發布</string>
+    <string name="not_synced">觀察規則尚未確認</string>
+    <string name="scope_request">請求外掛作用範圍</string>
+    <string name="scope_note">需要 LSPosed 授權；新增規則需重新啟動目標程序。</string>
+    <string name="diagnostics">診斷</string>
+    <string name="export">匯出診斷日志</string>
+    <string name="permissions">權限管理</string>
+    <string name="unavailable">服務不可用或授權被拒絕</string>
+    <string name="accessibility">無障礙</string>
+    <string name="overlay">懸浮窗</string>
+    <string name="notification_listener">通知讀取權限</string>
+    <string name="notifications">傳送通知</string>
+    <string name="granted">已授權</string>
+    <string name="not_granted">未授權</string>
+    <string name="language">語言</string>
+    <string name="system_language">跟隨系統</string>
+</resources>

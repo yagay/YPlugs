@@ -11,8 +11,8 @@ android {
         applicationId = "com.yagay.yplugs"
         minSdk = 31
         targetSdk = 37
-        versionCode = 10
-        versionName = "1.8.0"
+        versionCode = 11
+        versionName = "1.8.1"
         buildConfigField("String", "YCOMMON_SDK_VERSION", "\"$sdkVersion\"")
         ndk { abiFilters += "arm64-v8a" }
     }

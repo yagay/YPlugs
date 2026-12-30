@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
         var selected by rememberSaveable { mutableStateOf<String?>(null) }
         var page by rememberSaveable { mutableStateOf("home") }
         var query by rememberSaveable { mutableStateOf("") }
+        var grants by remember { mutableStateOf(emptyMap<String, Set<String>>()) }
         var rollbackIds by remember { mutableStateOf(emptySet<String>()) }
         var notificationAccess by remember { mutableStateOf(host.services.notificationListenerAuthorized()) }
         var remove by remember { mutableStateOf<String?>(null) }
@@ -58,13 +59,17 @@ class MainActivity : ComponentActivity() {
             scope.launch {
                 try {
                     withContext(Dispatchers.IO) {
-                        try { action() }
+                        try { host.pluginOperation(action) }
                         finally {
                             val current = host.plugins.list()
-                            val published = host.hookService.publish()
+                            val published = host.publishPluginState()
+                            val currentGrants = current.associate { item ->
+                                item.descriptor().id().let { it to host.plugins.grantedCapabilities(it) }
+                            }
                             val rollbackAvailable = current.filter { host.plugins.canRollback(it.descriptor().id()) }.map { it.descriptor().id() }.toSet()
                             withContext(Dispatchers.Main) {
                                 plugins = current
+                                grants = currentGrants
                                 connected = host.hookService.connected()
                                 synced = published
                                 permissions = host.services.permissions()
@@ -140,7 +145,7 @@ class MainActivity : ComponentActivity() {
             if (selected != null) selected = null else page = "home"
         }
         remove?.let { id ->
-            YConfirmationDialog(stringResource(R.string.remove_plugin), id, {
+            YConfirmationDialog(stringResource(R.string.remove_plugin), stringResource(R.string.remove_plugin_data_note, id), {
                 remove = null
                 task { host.plugins.uninstall(id) }
             }, { remove = null })
@@ -219,12 +224,49 @@ class MainActivity : ComponentActivity() {
                                 "active"->enabledLabel
                                 "disabled"->disabledLabel
                                 "restart_required"->stringResource(R.string.restart_required)
+                                "legacy_update_required"->stringResource(R.string.plugin_update_required)
                                 "startup_interrupted","start_failed"->stringResource(R.string.plugin_failed)
                                 else->item.status()
                             }
-                            YPluginEntry(d.name(),d.version()+" · "+state,item.enabled(),!busy&&item.status()!="restart_required",{
+                            YPluginEntry(d.name(),d.version()+" · "+state,item.enabled(),!busy&&item.status()!="restart_required"&&item.status()!="legacy_update_required",{
                                 enable -> task { if(enable)host.plugins.start(d.id()) else host.plugins.stop(d.id()) }
                             },{selected=d.id()}) {
+                                for (capability in d.capabilities()) {
+                                    val systemAvailable = when (capability.id()) {
+                                        "notification_listener" -> notificationAccess
+                                        "overlay" -> permissions.overlay()
+                                        "root" -> permissions.root() == "authorized"
+                                        "internet" -> permissions.internet()
+                                        "shizuku" -> permissions.shizuku().name == "AVAILABLE"
+                                        else -> null
+                                    }
+                                    YSettingSwitch(
+                                        title = stringResource(when (capability.id()) {
+                                            "notification_listener" -> R.string.notification_listener
+                                            "overlay" -> R.string.overlay
+                                            "root" -> R.string.plugin_capability_root
+                                            "internet" -> R.string.plugin_capability_internet
+                                            "documents" -> R.string.plugin_capability_documents
+                                            "background_work" -> R.string.plugin_capability_background
+                                            "target_process" -> R.string.plugin_capability_target
+                                            else -> R.string.plugin_capability_shizuku
+                                        }),
+                                        checked = capability.id() in grants[d.id()].orEmpty(),
+                                        onChange = { allowed ->
+                                            task { host.plugins.setCapabilityGranted(d.id(), capability.id(), allowed) }
+                                        },
+                                        description = listOfNotNull(
+                                            capability.purpose(),
+                                            if (capability.required()) stringResource(R.string.plugin_capability_required) else null,
+                                            systemAvailable?.let { stringResource(if (it) R.string.granted else R.string.unavailable) },
+                                            if (capability.id() == "target_process" && item.enabled() &&
+                                                capability.id() in grants[d.id()].orEmpty()
+                                            ) stringResource(if (connected && synced) R.string.synced else R.string.not_synced)
+                                            else null
+                                        ).joinToString(" · "),
+                                        enabled = !busy && item.status() != "restart_required"
+                                    )
+                                }
                                 if(d.id() in rollbackIds) YActionRow(stringResource(R.string.rollback_plugin),icon="restore",enabled=!busy){rollback=d.id()}
                                 YActionRow(stringResource(R.string.remove_plugin),icon="close",enabled=!busy){remove=d.id()}
                             }

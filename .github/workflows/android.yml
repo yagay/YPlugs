@@ -35,7 +35,11 @@ jobs:
       - name: Verify Common UI routing
         run: python3 tools/check-common-ui.py
       - name: Build and test manager
-        run: gradle --no-daemon :app:ycommonDoctor :app:ycommonExportHostedClasspath :app:testDebugUnitTest :app:assembleDebug -PycommonRepository="$RUNNER_TEMP/YCommon/common-build/build/sdk-repository"
+        run: |
+          set -euo pipefail
+          gradle --no-daemon :app:ycommonDoctor :app:ycommonExportHostedClasspath :app:testDebugUnitTest :app:assembleDebug -PycommonRepository="$RUNNER_TEMP/YCommon/common-build/build/sdk-repository"
+          git -C "$RUNNER_TEMP/YCommon" rev-parse HEAD > app/build/ycommon/hosted-classpath/sdk.commit
+          git rev-parse HEAD > app/build/ycommon/hosted-classpath/host.commit
       - uses: actions/upload-artifact@v4
         with:
           name: YPlugs-arm64-debug
@@ -47,4 +51,5 @@ jobs:
           path: |
             app/build/ycommon/hosted-classpath/classpath.tsv
             app/build/ycommon/hosted-classpath/sdk.*
+            app/build/ycommon/hosted-classpath/host.commit
           if-no-files-found: error

@@ -52,4 +52,12 @@ class HostContractTest {
         assertFalse(incremental.gap())
         assertEquals(1, incremental.entries().size)
     }
+
+    @Test
+    fun capabilityBridgeProtocolMatchesPublishedContract() {
+        assertEquals("yplugs.capability", com.yagay.yplugs.capability.HostCapabilityBridge.TOPIC)
+        assertEquals("yplugs.capability", com.yagay.yplugs.capability.HostCapabilityBridge.SCOPE)
+        assertEquals(4L * 1024 * 1024, com.yagay.yplugs.capability.HostCapabilityBridge.CACHE_BYTES)
+        assertEquals(64, com.yagay.yplugs.capability.HostCapabilityBridge.CACHE_ENTRIES)
+    }
 }

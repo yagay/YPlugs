@@ -49,4 +49,13 @@
     <string name="reset_appearance">Restore default appearance</string>
     <string-array name="theme_names"><item>Follow system</item><item>Light</item><item>Dark</item><item>AMOLED</item></string-array>
     <string-array name="palette_names"><item>Amber</item><item>System dynamic</item><item>Pine green</item><item>Mist blue</item><item>Muted purple</item><item>Coral</item><item>Graphite</item><item>Custom</item></string-array>
+    <string name="plugin_update_required">Plugin update required</string>
+    <string name="plugin_capability_root">Root</string>
+    <string name="plugin_capability_internet">Internet</string>
+    <string name="plugin_capability_documents">Folder access</string>
+    <string name="plugin_capability_background">Background work</string>
+    <string name="plugin_capability_target">Target processes</string>
+    <string name="plugin_capability_shizuku">Shizuku</string>
+    <string name="plugin_capability_required">Required</string>
+    <string name="remove_plugin_data_note">Remove %1$s and its plugin permissions. Plugin data is kept.</string>
 </resources>

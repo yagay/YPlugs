@@ -58,4 +58,14 @@
     <string name="plugin_capability_shizuku">Shizuku</string>
     <string name="plugin_capability_required">Required</string>
     <string name="remove_plugin_data_note">Remove %1$s and its plugin permissions. Plugin data is kept.</string>
+    <string name="filter_all">All</string>
+    <string name="plugin_capability_clipboard">Clipboard</string>
+    <string name="plugin_capability_accessibility">Accessibility</string>
+    <string name="plugin_capability_media_projection">Screen capture</string>
+    <string name="plugin_capability_post_notifications">Post notifications</string>
+    <string name="plugin_capability_package_query">Installed apps</string>
+    <string name="plugin_capability_install_packages">Install apps</string>
+    <string name="plugin_capability_network_state">Network state</string>
+    <string name="plugin_capability_host_events">Host events</string>
+    <string name="plugin_capability_unknown">Other capability</string>
 </resources>

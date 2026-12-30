@@ -2,6 +2,6 @@
 id = "yplugs"
 profile = "hosted-full"
 [sdk]
-version = "1.0.0-rc.15"
+version = "1.0.0-rc.16"
 [plugin]
 generateManifest = false

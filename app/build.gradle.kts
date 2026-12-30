@@ -1,7 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("com.yagay.ycommon.android") version "1.0.0-rc.15"
+    id("com.yagay.ycommon.android") version "1.0.0-rc.16"
 }
 val sdkVersion = (groovy.json.JsonSlurper().parse(rootProject.file("ycommon.lock.json")) as Map<*, *>)["version"] as String
 android {

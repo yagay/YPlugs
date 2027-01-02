@@ -2,50 +2,34 @@ package com.yagay.yplugs.capability
 
 import android.content.Context
 import com.yagay.common.sdk.YCommon
-import com.yagay.common.sdk.concurrent.YTaskScope
-import com.yagay.common.sdk.events.YEventBus
 import com.yagay.common.sdk.plugin.hosted.YHostedPluginStore
-import com.yagay.common.services.YScopedDiskCache
+import com.yagay.common.services.hosted.YHostedCapabilityBroker
 import com.yagay.common.services.hosted.YHostedServices
 import com.yagay.hook.CommonRootCommand
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.util.Locale
-import java.util.concurrent.Callable
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
+import java.util.TreeSet
 import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Host-side privileged capability bridge for hosted plugins.
  *
- * Transport uses only YCommon primitives: YEventBus carries short operation tokens and
- * YScopedDiskCache carries bounded JSON request/response in the requesting plugin's
- * private cache directory (hosted.<pluginId>). No new IPC endpoint, AIDL or shared
- * framework class is introduced.
+ * Uses YCommon's hosted capability broker (ycommon.capability transport) so YPlugs and
+ * YPlugins share one bounded request/response implementation instead of a private protocol.
  */
 class HostCapabilityBridge(
     private val app: Context,
-    private val common: YCommon,
-    private val services: YHostedServices,
-    private val plugins: YHostedPluginStore
+    common: YCommon,
+    services: YHostedServices,
+    plugins: YHostedPluginStore
 ) : AutoCloseable {
     companion object {
-        const val TOPIC = "yplugs.capability"
-        const val SCOPE = "yplugs.capability"
-        const val CACHE_BYTES = 4L * 1024 * 1024
-        const val CACHE_ENTRIES = 64
-        private const val REVISION = 0L
-        private const val REQUEST_KEY = "request"
-        private const val RESPONSE_KEY = "response"
-        private const val MAX_REQUEST_AGE_MS = 60_000L
         private const val MAX_SESSIONS = 32
-        private const val HOST_SOURCE = "yplugs"
 
         // code -> (owning plugin, required capability, allowlist of sub-actions)
         private val OPERATIONS: Map<String, Op> = mapOf(
-            "diag.perfetto" to Op("ydiag", "root", setOf("capture")),
+            "diag.perfetto" to Op("ydiag", "root", setOf("capture", "start", "stop", "status")),
             "diag.sessions" to Op("ydiag", null, setOf("save", "list", "get")),
             "power.native_trace" to Op("ypower", "root", setOf("capture")),
             "power.security_audit" to Op("ypower", "root", setOf("audit")),
@@ -53,7 +37,20 @@ class HostCapabilityBridge(
             "entry.state_audit" to Op("yentrycleaner", "root", setOf("audit")),
             "guard.state_audit" to Op("yminiguard", "root", setOf("audit")),
             "param.migrate" to Op("yparam", "root", setOf("probe", "read")),
-            "float.ocr" to Op("yfloat", null, setOf("status", "recognize"))
+            "float.ocr" to Op("yfloat", null, setOf("status", "recognize")),
+            "param.scope" to Op("yparam", "target_process", setOf("status", "request", "remove", "reload")),
+            "download.scope" to Op("ydownload", "target_process", setOf("status", "request", "remove", "reload")),
+            "power.scope" to Op("ypower", "target_process", setOf("status", "request", "remove", "reload")),
+            "entry.scope" to Op("yentrycleaner", "target_process", setOf("status", "request", "remove", "reload")),
+            "guard.scope" to Op("yminiguard", "target_process", setOf("status", "request", "remove", "reload")),
+            "float.scope" to Op("yfloat", "target_process", setOf("status", "request", "remove", "reload")),
+            "diag.scope" to Op("ydiag", "target_process", setOf("status", "request", "remove", "reload")),
+            "notify.scope" to Op("ynotify", "target_process", setOf("status", "request", "remove", "reload")),
+            "nfc.scope" to Op("ynfc", "target_process", setOf("status", "request", "remove", "reload")),
+            "files.scope" to Op("yfiles", "target_process", setOf("status", "request", "remove", "reload")),
+            "power.simpleperf" to Op("ypower", "root", setOf("capture")),
+            "power.strace" to Op("ypower", "root", setOf("capture")),
+            "diag.system_log" to Op("ydiag", "root", setOf("capture"))
         )
 
         private val TRACE_CATEGORIES = setOf(
@@ -61,91 +58,38 @@ class HostCapabilityBridge(
             "hal", "dalvik", "workq", "camera", "input", "res"
         )
         private val PACKAGE = Regex("[A-Za-z0-9_][A-Za-z0-9_.-]{1,126}")
+
+        private fun scopePackage(pkg: String): String =
+            if (pkg == "android" || pkg == "system_server") "system" else pkg
+
+        private fun matchesProcess(name: String, filter: String): Boolean =
+            name == filter ||
+                ((filter == "android" || filter == "system") && (name == "system_server" || name == "android")) ||
+                (filter == "system_server" && name == "android")
         private val TOKEN = Regex("[A-Za-z0-9_.:-]{1,64}")
     }
 
     private data class Op(val plugin: String, val capability: String?, val actions: Set<String>)
 
-    private val workers = YTaskScope("yplugs-capability", 2, 16)
-    private val inFlight = ConcurrentHashMap<String, Boolean>()
     private val sequence = AtomicLong(System.currentTimeMillis())
-    private var subscription: AutoCloseable? = null
+    private val broker = YHostedCapabilityBroker(common, services, plugins)
+
+    init {
+        for ((code, op) in OPERATIONS) {
+            broker.register(
+                YHostedCapabilityBroker.Operation(code, op.plugin, op.capability, op.actions)
+            ) { operation, action, args ->
+                execute(operation.pluginId(), operation.code(), action, args)
+            }
+        }
+    }
 
     /** Optional host OCR engine (native/MLKit) installed by YPlugs build variants. */
     @Volatile
     var ocrEngine: ((ByteArray) -> String)? = null
 
     fun start() {
-        subscription = services.events().subscribe(TOPIC) { event ->
-            dispatch(event.source, event.code)
-        }
-        common.log(4, "yplugs.capability.ready", null)
-    }
-
-    private fun dispatch(source: String, code: String) {
-        val op = OPERATIONS[code] ?: return
-        if (op.plugin != source) return
-        val key = "$source/$code"
-        if (inFlight.putIfAbsent(key, true) != null) return
-        try {
-            val grants = plugins.grantedCapabilities(source)
-            val pluginState = plugins.list().firstOrNull { it.descriptor.id == source }
-            if (pluginState == null || !pluginState.enabled) return
-            val cache = cacheFor(source) ?: return
-            val raw = cache.get(SCOPE, REVISION, REQUEST_KEY) ?: return
-            val request = JSONObject(raw.toString(Charsets.UTF_8))
-            val id = request.optString("id", "")
-            if (id.isEmpty() || !TOKEN.matches(id)) return
-            if (op.capability != null && !grants.contains(op.capability)) {
-                respond(source, code, id, error("CAPABILITY_DENIED", "host capability not granted"))
-                return
-            }
-            val ts = request.optLong("ts", 0L)
-            if (ts <= 0L || System.currentTimeMillis() - ts > MAX_REQUEST_AGE_MS) return
-            val args = request.optJSONObject("args") ?: JSONObject()
-            val action = args.optString("action", "")
-            if (action !in op.actions) {
-                respond(source, code, id, error("BAD_ACTION", "action not allowed"))
-                return
-            }
-            workers.submit(Callable {
-                try {
-                    val result = execute(source, code, action, args).put("id", id)
-                    cache.put(SCOPE, REVISION, RESPONSE_KEY, result.toString().toByteArray(Charsets.UTF_8), 60_000L)
-                } catch (t: Throwable) {
-                    cache.put(SCOPE, REVISION, RESPONSE_KEY,
-                        error("HOST_ERROR", t.javaClass.simpleName).put("id", id).toString().toByteArray(Charsets.UTF_8), 60_000L)
-                } finally {
-                    services.events().publish(HOST_SOURCE, TOPIC, "$code.done")
-                    inFlight.remove(key)
-                }
-                null
-            })
-        } catch (t: Exception) {
-            inFlight.remove(key)
-            common.log(5, "yplugs.capability.dispatch_failed", null)
-        }
-    }
-
-    private fun respond(source: String, code: String, id: String, response: JSONObject) {
-        try {
-            cacheFor(source)?.put(
-                SCOPE, REVISION, RESPONSE_KEY,
-                response.put("id", id).toString().toByteArray(Charsets.UTF_8), 60_000L
-            )
-            services.events().publish(HOST_SOURCE, TOPIC, "$code.done")
-        } catch (_: Exception) {
-            common.log(5, "yplugs.capability.respond_failed", null)
-        }
-    }
-
-    private fun cacheFor(pluginId: String): YScopedDiskCache? {
-        if (!PACKAGE.matches(pluginId) || pluginId.contains("..")) return null
-        return try {
-            YScopedDiskCache(File(app.cacheDir, "hosted.$pluginId"), CACHE_BYTES, CACHE_ENTRIES)
-        } catch (_: Exception) {
-            null
-        }
+        broker.start()
     }
 
     private fun execute(pluginId: String, code: String, action: String, args: JSONObject): JSONObject {
@@ -159,6 +103,11 @@ class HostCapabilityBridge(
             "guard.state_audit" -> guardStateAudit(args)
             "param.migrate" -> legacyConfigProbe(args)
             "float.ocr" -> ocr(action, args)
+            "param.scope", "download.scope", "power.scope", "entry.scope", "guard.scope",
+            "float.scope", "diag.scope", "notify.scope", "nfc.scope", "files.scope" -> scope(action, args)
+            "power.simpleperf" -> simpleperf(args)
+            "power.strace" -> strace(args)
+            "diag.system_log" -> systemLog(args)
             else -> error("UNSUPPORTED", "unknown operation")
         }
     }
@@ -172,7 +121,7 @@ class HostCapabilityBridge(
     }
 
     private fun perfetto(args: JSONObject): JSONObject {
-        val seconds = args.optInt("seconds", 10).coerceIn(5, 30)
+        val action = args.optString("action", "capture")
         val wanted = args.optJSONArray("categories")
         val cats = (0 until (wanted?.length() ?: 0))
             .mapNotNull { wanted?.optString(it) }
@@ -180,6 +129,36 @@ class HostCapabilityBridge(
             .take(8)
             .ifEmpty { listOf("sched", "freq", "idle", "am", "wm", "gfx") }
         val dir = capabilityDir("ydiag")
+        if (action == "start") {
+            val seconds = args.optInt("seconds", 60).coerceIn(5, 600)
+            val trace = File(dir, "perfetto-session-${sequence.incrementAndGet()}.trace")
+            val pidFile = File(dir, "perfetto-session.pid")
+            val command = "rm -f '${pidFile.absolutePath}'; nohup perfetto -o '${trace.absolutePath}' -b 4096 -t $seconds ${cats.joinToString(" ")} >/dev/null 2>&1 & echo \$! > '${pidFile.absolutePath}'; sleep 1; cat '${pidFile.absolutePath}'"
+            val result = root(command, 6, 4096)
+            val pid = if (pidFile.isFile) pidFile.readText().trim().toLongOrNull() ?: -1L else -1L
+            val size = if (trace.isFile) trace.length() else 0L
+            return result.put("action", "start").put("tracePath", trace.absolutePath).put("traceBytes", size)
+                .put("pid", pid).put("running", pid > 0 && runCatching { File("/proc/$pid").exists() }.getOrDefault(false))
+        }
+        if (action == "stop") {
+            val pidFile = File(dir, "perfetto-session.pid")
+            val trace = dir.listFiles()?.filter { it.name.startsWith("perfetto-session-") && it.name.endsWith(".trace") }
+                ?.maxByOrNull { it.lastModified() }
+            val command = "if [ -f '${pidFile.absolutePath}' ]; then kill \$(cat '${pidFile.absolutePath}') 2>/dev/null; rm -f '${pidFile.absolutePath}'; fi; sleep 1; echo stopped"
+            val result = root(command, 6, 4096)
+            val size = if (trace?.isFile == true) trace.length() else 0L
+            return result.put("action", "stop").put("tracePath", trace?.absolutePath ?: "").put("traceBytes", size).put("running", false)
+        }
+        if (action == "status") {
+            val pidFile = File(dir, "perfetto-session.pid")
+            val pid = if (pidFile.isFile) pidFile.readText().trim().toLongOrNull() ?: -1L else -1L
+            val running = pid > 0 && runCatching { File("/proc/$pid").exists() }.getOrDefault(false)
+            val trace = dir.listFiles()?.filter { it.name.startsWith("perfetto-session-") && it.name.endsWith(".trace") }
+                ?.maxByOrNull { it.lastModified() }
+            return JSONObject().put("ok", true).put("action", "status").put("pid", pid).put("running", running)
+                .put("tracePath", trace?.absolutePath ?: "").put("traceBytes", if (trace?.isFile == true) trace.length() else 0L)
+        }
+        val seconds = args.optInt("seconds", 10).coerceIn(5, 30)
         val trace = File(dir, "perfetto-${sequence.incrementAndGet()}.trace")
         val command = "perfetto -o '${trace.absolutePath}' -b 4096 -d $seconds ${cats.joinToString(" ")} 2>&1"
         val result = root(command, (seconds + 8) , 32 * 1024)
@@ -318,6 +297,127 @@ class HostCapabilityBridge(
         }
     }
 
+    private fun xposedService(): Any? {
+        val host = app as? com.yagay.yplugs.ManagerApp ?: return null
+        return try {
+            val field = host.hookService.javaClass.getDeclaredField("service")
+            field.isAccessible = true
+            field.get(host.hookService)
+        } catch (_: Throwable) { null }
+    }
+
+    private fun scope(action: String, args: JSONObject): JSONObject {
+        val host = app as? com.yagay.yplugs.ManagerApp ?: return error("UNAVAILABLE", "host unavailable")
+        val service = xposedService()
+        if (service == null) {
+            return JSONObject().put("ok", true).put("status", "DISCONNECTED").put("connected", false)
+                .put("scope", JSONArray()).put("desired", JSONArray(host.hookService.desiredPackages()))
+        }
+        return try {
+            val scopeRaw = service.javaClass.getMethod("getScope").invoke(service) as? List<*>
+            val scope = JSONArray(scopeRaw.orEmpty().filterIsInstance<String>())
+            val desired = JSONArray(host.hookService.desiredPackages())
+            when (action) {
+                "status" -> {
+                    val running = JSONArray()
+                    runCatching {
+                        val targets = service.javaClass.getMethod("getRunningTargets").invoke(service) as? List<*>
+                        for (target in targets.orEmpty()) {
+                            if (target == null) continue
+                            val name = target.javaClass.getMethod("getProcessName").invoke(target) as? String ?: continue
+                            running.put(JSONObject().put("process", name)
+                                .put("pid", target.javaClass.getMethod("getPid").invoke(target))
+                                .put("uid", target.javaClass.getMethod("getUid").invoke(target))
+                                .put("state", target.javaClass.getMethod("getState").invoke(target).toString())
+                                .put("versionCode", target.javaClass.getMethod("getLoadedVersionCode").invoke(target)))
+                        }
+                    }
+                    JSONObject().put("ok", true).put("status", "CONNECTED").put("connected", true)
+                        .put("scope", scope).put("desired", desired).put("running", running)
+                }
+                "request" -> {
+                    val requested = TreeSet<String>()
+                    val input = args.optJSONArray("packages")
+                    if (input != null) for (i in 0 until input.length()) {
+                        val pkg = input.optString(i)
+                        if (PACKAGE.matches(pkg)) requested.add(scopePackage(pkg))
+                    }
+                    if (args.optBoolean("includeDesired", false)) requested.addAll(host.hookService.desiredPackages())
+                    if (requested.isEmpty() || requested.size > 64) return error("BAD_PACKAGE", "invalid scope list")
+                    val callbackClass = Class.forName("io.github.libxposed.service.XposedService\$OnScopeEventListener")
+                    val callback = java.lang.reflect.Proxy.newProxyInstance(callbackClass.classLoader, arrayOf(callbackClass)) { _, method, _ ->
+                        if (method.name == "onScopeRequestApproved") Unit else Unit
+                    }
+                    val method = service.javaClass.getMethod("requestScope", List::class.java, callbackClass)
+                    method.invoke(service, ArrayList(requested), callback)
+                    JSONObject().put("ok", true).put("status", "REQUESTED").put("requested", JSONArray(requested))
+                }
+                "remove" -> {
+                    val requested = TreeSet<String>()
+                    val input = args.optJSONArray("packages")
+                    if (input != null) for (i in 0 until input.length()) {
+                        val pkg = input.optString(i)
+                        if (PACKAGE.matches(pkg)) requested.add(scopePackage(pkg))
+                    }
+                    if (requested.isEmpty()) return error("BAD_PACKAGE", "invalid scope list")
+                    service.javaClass.getMethod("removeScope", List::class.java).invoke(service, ArrayList(requested))
+                    JSONObject().put("ok", true).put("status", "REMOVED").put("removed", JSONArray(requested))
+                }
+                "reload" -> {
+                    val filter = args.optString("process", "").takeIf { it.isNotBlank() }
+                    val targets = service.javaClass.getMethod("getRunningTargets").invoke(service) as? List<*> ?: emptyList<Any>()
+                    val callbackClass = Class.forName("io.github.libxposed.service.XposedService\$HotReloadCallback")
+                    val reloaded = JSONArray()
+                    for (target in targets) {
+                        if (target == null) continue
+                        val name = target.javaClass.getMethod("getProcessName").invoke(target) as? String ?: continue
+                        if (filter != null && !matchesProcess(name, filter)) continue
+                        val callback = java.lang.reflect.Proxy.newProxyInstance(callbackClass.classLoader, arrayOf(callbackClass)) { _, _, _ -> Unit }
+                        val method = service.javaClass.getMethod("hotReloadModule",
+                            Class.forName("io.github.libxposed.service.HookedTarget"), android.os.Bundle::class.java, callbackClass)
+                        method.invoke(service, target, null, callback)
+                        reloaded.put(name)
+                    }
+                    JSONObject().put("ok", true).put("status", "RELOAD_REQUESTED").put("processes", reloaded)
+                }
+                else -> error("BAD_ACTION", "unsupported scope action")
+            }
+        } catch (t: Throwable) {
+            error("HOST_ERROR", t.javaClass.simpleName)
+        }
+    }
+
+    private fun simpleperf(args: JSONObject): JSONObject {
+        val pkg = args.optString("package", "")
+        if (!PACKAGE.matches(pkg)) return error("BAD_PACKAGE", "invalid package name")
+        val seconds = args.optInt("seconds", 8).coerceIn(3, 20)
+        val command = "pid=\$(pidof ${shellQuote(pkg)} | awk '{print \$1}'); [ -n \"\$pid\" ] || { echo 'process not running'; exit 0; }; " +
+            "command -v simpleperf >/dev/null 2>&1 || { echo 'simpleperf unavailable'; exit 0; }; " +
+            "simpleperf record -p \$pid -o /data/local/tmp/ypower-simpleperf.data --duration $seconds 2>&1; " +
+            "simpleperf report -i /data/local/tmp/ypower-simpleperf.data --percent-limit 0.5 2>&1 | head -n 120"
+        return root(command, seconds + 15, 96 * 1024)
+    }
+
+    private fun strace(args: JSONObject): JSONObject {
+        val pkg = args.optString("package", "")
+        if (!PACKAGE.matches(pkg)) return error("BAD_PACKAGE", "invalid package name")
+        val seconds = args.optInt("seconds", 5).coerceIn(2, 10)
+        val command = "pid=\$(pidof ${shellQuote(pkg)} | awk '{print \$1}'); [ -n \"\$pid\" ] || { echo 'process not running'; exit 0; }; " +
+            "command -v strace >/dev/null 2>&1 || { echo 'strace unavailable'; exit 0; }; " +
+            "timeout $seconds strace -f -p \$pid -e trace=openat,execve,connect,ptrace,prctl -s 160 2>&1 | head -n 200"
+        return root(command, seconds + 8, 64 * 1024)
+    }
+
+    private fun systemLog(args: JSONObject): JSONObject {
+        val lines = args.optInt("lines", 500).coerceIn(50, 2000)
+        val filter = args.optString("filter", "").take(80)
+        val safeFilter = if (filter.matches(Regex("[A-Za-z0-9_.|:-]{1,80}"))) filter else ""
+        val command = "logcat -d -t $lines -v threadtime" + (if (safeFilter.isNotEmpty()) " | grep -aE ${shellQuote(safeFilter)}" else "") + " | tail -n $lines"
+        return root(command, 15, 192 * 1024)
+    }
+
+    private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+
     private fun capabilityDir(pluginId: String): File {
         val dir = File(app.filesDir, "capability/$pluginId")
         dir.mkdirs()
@@ -333,6 +433,6 @@ class HostCapabilityBridge(
         JSONObject().put("ok", false).put("status", status).put("reason", reason)
 
     override fun close() {
-        try { subscription?.close() } finally { workers.close() }
+        broker.close()
     }
 }

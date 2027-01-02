@@ -10,6 +10,7 @@ import com.yagay.common.sdk.plugin.hosted.YHostedPluginStore
 import com.yagay.common.hook.modern.YHostedHookService
 import com.yagay.common.sdk.plugin.hosted.YHostedTargetContext
 import com.yagay.yplugs.capability.HostCapabilityBridge
+import com.yagay.yplugs.capability.YPlugsOcrEngine
 import java.util.concurrent.Callable
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -38,7 +39,7 @@ class ManagerApp : Application() {
             startup.submit(Callable {
                 try {
                     while (refreshPending.getAndSet(false)) {
-                        if (!publishPluginState()) common.log(5, "hosted.target.publish_failed", null)
+                        if (hookService.connected() && !publishPluginState()) common.log(5, "hosted.target.publish_failed", null)
                     }
                 } finally {
                     refreshScheduled.set(false)
@@ -60,7 +61,9 @@ class ManagerApp : Application() {
         plugins = YHostedPluginStore(this, common, BuildConfig.YCOMMON_SDK_VERSION)
         hookService = YHostedHookService({ plugins.hookRules() }, { plugins.targetPayloads() })
         capabilities = HostCapabilityBridge(this, common, services, plugins)
+        capabilities.ocrEngine = { bytes -> YPlugsOcrEngine.recognize(bytes) }
         capabilities.start()
+        HostStatusCenter.start(this, common, services, plugins, hookService)
         services.events().subscribe(YHostedTargetContext.REFRESH_TOPIC) {
             schedulePublish(common)
         }

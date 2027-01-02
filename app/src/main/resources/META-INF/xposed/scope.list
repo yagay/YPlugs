@@ -1,0 +1,8 @@
+system
+android
+com.android.systemui
+com.android.intentresolver
+com.android.nfc
+com.android.documentsui
+com.google.android.documentsui
+com.google.android.googlequicksearchbox

@@ -5,6 +5,7 @@ import com.yagay.common.sdk.plugin.hosted.YHostedSdkVersion
 import com.yagay.common.sdk.plugin.hosted.YHostedTargetEventLog
 import com.yagay.common.sdk.plugin.hosted.YHostedTargetPayload
 import com.yagay.common.sdk.plugin.hosted.YHostedTargetSpec
+import com.yagay.common.services.hosted.YHostedCapabilityTransport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -55,9 +56,10 @@ class HostContractTest {
 
     @Test
     fun capabilityBridgeProtocolMatchesPublishedContract() {
-        assertEquals("yplugs.capability", com.yagay.yplugs.capability.HostCapabilityBridge.TOPIC)
-        assertEquals("yplugs.capability", com.yagay.yplugs.capability.HostCapabilityBridge.SCOPE)
-        assertEquals(4L * 1024 * 1024, com.yagay.yplugs.capability.HostCapabilityBridge.CACHE_BYTES)
-        assertEquals(64, com.yagay.yplugs.capability.HostCapabilityBridge.CACHE_ENTRIES)
+        assertEquals("ycommon.capability", YHostedCapabilityTransport.TOPIC)
+        assertEquals("ycommon.capability", YHostedCapabilityTransport.SCOPE)
+        assertEquals(4L * 1024 * 1024, YHostedCapabilityTransport.CACHE_BYTES)
+        assertEquals(64, YHostedCapabilityTransport.CACHE_ENTRIES)
+        assertEquals("ydiag:diag.perfetto.done", YHostedCapabilityTransport.doneKey("ydiag", "diag.perfetto"))
     }
 }
